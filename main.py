@@ -14,7 +14,9 @@ import collections
 import ctypes
 import queue
 import random
+import shlex
 import signal
+import subprocess
 import threading
 import time
 from enum import Enum
@@ -203,11 +205,13 @@ class KeyTap:
         self._loop = None
         self._prev_flags = 0
         self._down: set[int] = set()   # 目前按住中的 keycode（只用來配對放開，不保存歷史）
-        self._ready = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="KeyTap", daemon=True)
 
     def start(self) -> bool:
-        self._thread.start()
+        """建立監聽；沒權限時回傳 False，之後可再呼叫重試。"""
+        if self.tap is not None:
+            return True
+        self._ready = threading.Event()
+        threading.Thread(target=self._run, name="KeyTap", daemon=True).start()
         self._ready.wait(3)
         return self.tap is not None
 
@@ -278,6 +282,16 @@ class KeyTap:
         Quartz.CGEventTapEnable(self.tap, True)
         self._ready.set()
         Quartz.CFRunLoopRun()
+
+
+def listen_access() -> bool:
+    """目前是否有「輸入監控」權限（每次即時向系統查詢）。"""
+    import Quartz
+
+    return bool(Quartz.CGPreflightListenEventAccess())
+
+
+INPUT_MONITORING_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
 
 
 def request_permission() -> bool:
@@ -392,7 +406,8 @@ def run_app() -> None:
     print(f"[ZiHaiSwitch] 音訊輸出延遲 {engine.output_latency_ms:.1f} ms，"
           f"block {BLOCKSIZE} ({BLOCKSIZE / sg.SAMPLE_RATE * 1000:.1f} ms)")
     granted = request_permission()
-    if not tap.start() or not granted:
+    listening = tap.start() and granted
+    if not listening:
         print(PERMISSION_HINT)
     else:
         print("[ZiHaiSwitch] 鍵盤監聽中（Ctrl+C 或選單「退出」結束）")
@@ -415,6 +430,12 @@ def run_app() -> None:
             view, self._vol_target, self._vol_slider = _volume_menu_view(cfg["volume"], self.set_volume)
             self.volume_item._menuitem.setView_(view)
 
+            # 沒有「輸入監控」權限時才顯示：點了打開系統設定；取得權限後自動恢復監聽並隱藏
+            self.no_access = not listening
+            self._access_ticks = 0
+            self._access_fails = 0
+            self.access_item = rumps.MenuItem("開啟輸入監控權限…", callback=self.open_access)
+
             self.header = rumps.MenuItem(V.APP_NAME)
             _style_header(self.header._menuitem)
 
@@ -433,6 +454,7 @@ def run_app() -> None:
 
             self.menu = [
                 self.header,
+                self.access_item,
                 None,
                 self.mute_item,
                 self.volume_item,
@@ -449,6 +471,7 @@ def run_app() -> None:
                 rumps.MenuItem("退出", callback=self.quit),
             ]
             self.refresh_title()
+            self.refresh_access()
             self.timer = rumps.Timer(self.poll_secure_input, 0.5)
             self.timer.start()
 
@@ -465,7 +488,7 @@ def run_app() -> None:
         def refresh_title(self):
             if self.secure:
                 state = "secure"
-            elif cfg["muted"] or cfg["volume"] == 0:
+            elif cfg["muted"] or cfg["volume"] == 0 or self.no_access:
                 state = "muted"
             else:
                 state = "on"
@@ -628,8 +651,49 @@ def run_app() -> None:
                         continue
                     self.quit()
 
+        # ------------------------------------------------ 輸入監控權限
+        def refresh_access(self):
+            self.access_item._menuitem.setHidden_(not self.no_access)
+            self.refresh_title()
+
+        def open_access(self, _item):
+            import Quartz
+
+            Quartz.CGRequestListenEventAccess()
+            subprocess.run(["/usr/bin/open", INPUT_MONITORING_URL], check=False)
+
+        def check_access(self):
+            """沒權限時每 2 秒查一次；拿到權限就建立監聽。打包版建立不了就重新啟動自己。"""
+            self._access_ticks += 1
+            if self._access_ticks % 4 or not listen_access():
+                return
+            if tap.start():
+                self.no_access = False
+                if self.secure:
+                    tap.set_paused(True)
+                self.refresh_access()
+                return
+            self._access_fails += 1
+            bundle = app_bundle()
+            if bundle is None or self._access_fails < 2:
+                return
+            # 權限已開但這個行程拿不到（macOS 有時要重開才生效）：自動重開，60 秒內最多一次，避免循環
+            mark = updater.CACHE_DIR.parent / "relaunch"
+            try:
+                if time.time() - mark.stat().st_mtime < 60:
+                    return
+            except OSError:
+                pass
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.touch()
+            subprocess.Popen(["/bin/sh", "-c", f"sleep 1; /usr/bin/open {shlex.quote(str(bundle))}"],
+                             start_new_session=True)
+            self.quit()
+
         def poll_secure_input(self, _timer):
             self.handle_ui_queue()
+            if self.no_access:
+                self.check_access()
             secure = secure_input_enabled()
             if secure != self.secure:
                 self.secure = secure

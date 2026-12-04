@@ -60,7 +60,9 @@ python3 -m venv .venv
 - 權限授予的是**啟動 Python 的那個 App**（Terminal、iTerm、VS Code、Claude 桌面版…），不是 main.py。
 - 路徑：系統設定 → 隱私權與安全性 → 輸入監控 → 開啟對應 App；若仍抓不到，再開「輔助使用（Accessibility）」。
 - 授權後必須**完全結束並重開**該 App，權限才會生效。
-- `CGEventTapCreate` 回傳 `None` ＝ 沒權限，程式會在終端機印出引導文字，選單仍可開啟但不會出聲。
+- `CGEventTapCreate` 回傳 `None` ＝ 沒權限，程式會在終端機印出引導文字。
+- 沒權限時選單第二行顯示「開啟輸入監控權限…」（點了呼叫 `CGRequestListenEventAccess` 並打開系統設定的輸入監控頁），狀態列圖示顯示 muted；每 2 秒用 `CGPreflightListenEventAccess` 即時檢查，拿到權限就 `tap.start()` 重建監聽並隱藏項目。打包版若權限已開仍建不了監聽，連續兩次後自動重開自己（`~/Library/Caches/ZiHaiSwitch/relaunch` 記時間，60 秒內最多一次防循環）。
+- ad-hoc 簽章的 App 每次更新後簽章改變，系統會把舊授權視為另一個 App：要在輸入監控列表「−」移除後重新授權（只切開關常常無效）。
 - 之後若打包成 `.app`（py2app），權限要改授給該 `.app`，且需設 `LSUIElement` 隱藏 Dock 圖示。
 
 ## 低延遲音訊規範
