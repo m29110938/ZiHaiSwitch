@@ -205,15 +205,37 @@ class KeyTap:
         self._loop = None
         self._prev_flags = 0
         self._down: set[int] = set()   # 目前按住中的 keycode（只用來配對放開，不保存歷史）
+        self._thread = None
 
     def start(self) -> bool:
         """建立監聽；沒權限時回傳 False，之後可再呼叫重試。"""
         if self.tap is not None:
             return True
         self._ready = threading.Event()
-        threading.Thread(target=self._run, name="KeyTap", daemon=True).start()
+        self._thread = threading.Thread(target=self._run, name="KeyTap", daemon=True)
+        self._thread.start()
         self._ready.wait(3)
         return self.tap is not None
+
+    def active(self) -> bool:
+        """監聽存在且啟用中。沒有有效的輸入監控授權時，系統會建立監聽但把它停用。"""
+        import Quartz
+
+        return self.tap is not None and bool(Quartz.CGEventTapIsEnabled(self.tap))
+
+    def stop(self) -> None:
+        """拆掉監聽（之後可以再 start 重建）。實際釋放在監聽自己的執行緒做，避免跨執行緒崩潰。"""
+        import Quartz
+
+        tap, loop, thread = self.tap, self._loop, self._thread
+        self.tap, self._loop = None, None
+        if tap is not None:
+            Quartz.CGEventTapEnable(tap, False)
+        if loop is not None:
+            Quartz.CFRunLoopStop(loop)
+        if thread is not None:
+            thread.join(2)
+        self._down.clear()
 
     def set_paused(self, paused: bool) -> None:
         import Quartz
@@ -227,8 +249,9 @@ class KeyTap:
         import Quartz
 
         if etype in (Quartz.kCGEventTapDisabledByTimeout, Quartz.kCGEventTapDisabledByUserInput):
-            if not self.paused:
-                Quartz.CGEventTapEnable(self.tap, True)
+            tap = self.tap
+            if not self.paused and tap is not None:
+                Quartz.CGEventTapEnable(tap, True)
             return event
         if self.paused or secure_input_enabled():
             return event
@@ -265,7 +288,7 @@ class KeyTap:
             | Quartz.CGEventMaskBit(Quartz.kCGEventKeyUp)
             | Quartz.CGEventMaskBit(Quartz.kCGEventFlagsChanged)
         )
-        self.tap = Quartz.CGEventTapCreate(
+        tap = Quartz.CGEventTapCreate(
             Quartz.kCGSessionEventTap,
             Quartz.kCGHeadInsertEventTap,
             Quartz.kCGEventTapOptionListenOnly,
@@ -273,15 +296,19 @@ class KeyTap:
             self._callback,
             None,
         )
-        if self.tap is None:
+        if tap is None:
             self._ready.set()
             return
-        source = Quartz.CFMachPortCreateRunLoopSource(None, self.tap, 0)
-        self._loop = Quartz.CFRunLoopGetCurrent()
-        Quartz.CFRunLoopAddSource(self._loop, source, Quartz.kCFRunLoopCommonModes)
-        Quartz.CGEventTapEnable(self.tap, True)
+        source = Quartz.CFMachPortCreateRunLoopSource(None, tap, 0)
+        loop = Quartz.CFRunLoopGetCurrent()
+        Quartz.CFRunLoopAddSource(loop, source, Quartz.kCFRunLoopCommonModes)
+        Quartz.CGEventTapEnable(tap, True)
+        self.tap, self._loop = tap, loop
         self._ready.set()
         Quartz.CFRunLoopRun()
+        # stop() 讓 run loop 結束後，在同一條執行緒釋放
+        Quartz.CFRunLoopRemoveSource(loop, source, Quartz.kCFRunLoopCommonModes)
+        Quartz.CFMachPortInvalidate(tap)
 
 
 def listen_access() -> bool:
@@ -434,6 +461,8 @@ def run_app() -> None:
             self.no_access = not listening
             self._access_ticks = 0
             self._access_fails = 0
+            self._tap_off = 0          # 監聽被系統停用的連續次數
+            self._probation = False    # 剛重建的監聽：再確認一輪仍啟用才算恢復
             self.access_item = rumps.MenuItem("開啟輸入監控權限…", callback=self.open_access)
 
             self.header = rumps.MenuItem(V.APP_NAME)
@@ -662,25 +691,54 @@ def run_app() -> None:
             Quartz.CGRequestListenEventAccess()
             subprocess.run(["/usr/bin/open", INPUT_MONITORING_URL], check=False)
 
+        def check_tap_health(self):
+            """有權限時每 2 秒確認監聽還在運作；被系統停用就先試著重新啟用，連續兩次都不行就當作沒權限。"""
+            self._access_ticks += 1
+            if self._access_ticks % 4 or self.secure or tap.paused or tap.tap is None:
+                return
+            if tap.active():
+                self._tap_off = 0
+                return
+            import Quartz
+
+            Quartz.CGEventTapEnable(tap.tap, True)
+            self._tap_off += 1
+            if self._tap_off >= 2:
+                self._tap_off = 0
+                self._probation = False
+                self.no_access = True
+                self.refresh_access()
+
         def check_access(self):
-            """沒權限時每 2 秒查一次；拿到權限就建立監聽。打包版建立不了就重新啟動自己。"""
+            """沒權限時每 2 秒查一次；拿到權限就（重新）建立監聽，連續兩輪都在運作才算恢復。
+            打包版權限已開卻一直建不起來，就重新啟動自己（一小時最多一次）。"""
             self._access_ticks += 1
             if self._access_ticks % 4 or not listen_access():
                 return
-            if tap.start():
-                self.no_access = False
-                if self.secure:
-                    tap.set_paused(True)
-                self.refresh_access()
+            if tap.active():
+                if self._probation:
+                    self._probation = False
+                    self._access_fails = 0
+                    self.no_access = False
+                    if self.secure:
+                        tap.set_paused(True)
+                    self.refresh_access()
+                else:
+                    self._probation = True
                 return
+            # 監聽不在或被停用：算一次失敗，拆掉重建
+            self._probation = False
             self._access_fails += 1
+            tap.stop()
+            if tap.start() and tap.active():
+                self._probation = True
             bundle = app_bundle()
-            if bundle is None or self._access_fails < 2:
+            if bundle is None or self._access_fails < 3:
                 return
-            # 權限已開但這個行程拿不到（macOS 有時要重開才生效）：自動重開，60 秒內最多一次，避免循環
+            # 權限已開但這個行程拿不到（macOS 有時要重開才生效）：自動重開，一小時最多一次，避免循環
             mark = updater.CACHE_DIR.parent / "relaunch"
             try:
-                if time.time() - mark.stat().st_mtime < 60:
+                if time.time() - mark.stat().st_mtime < 3600:
                     return
             except OSError:
                 pass
@@ -694,6 +752,8 @@ def run_app() -> None:
             self.handle_ui_queue()
             if self.no_access:
                 self.check_access()
+            else:
+                self.check_tap_health()
             secure = secure_input_enabled()
             if secure != self.secure:
                 self.secure = secure
