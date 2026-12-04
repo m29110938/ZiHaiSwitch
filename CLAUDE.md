@@ -124,7 +124,8 @@ python3 -m venv .venv
 
 ## 版本、打包與更新
 
-- 發新版：改 `version.py` 的 `VERSION` → `CHANGELOG.md` 加 `## vX.Y.Z` 段落 → `tools/release.py build` → GitHub Release（tag `vX.Y.Z`）上傳 `.zip` 與 `.zip.sig`。
+- 發新版：改 `version.py` 的 `VERSION` → `CHANGELOG.md` 加 `## vX.Y.Z` 段落 → commit＋push → `tools/release.py ship`（build＋publish）。
+  publish 用 `gh`（已登入 m29110938）建立 Release 並上傳 zip／sig；發佈前檢查：工作目錄乾淨、HEAD＝origin/main、dist/ 版本＝VERSION、簽章通過、tag 不存在；發佈後用 updater 實際抓最新版並比對下載檔 SHA-256。
 - **輕量化規則**：執行時只能依賴 numpy / sounddevice / rumps / pyobjc / certifi；scipy 只給程序化合成工具用（切片的高通濾波已改純 numpy 頻域實作），打包時 `--exclude-module scipy`。新增執行時依賴前要先確認體積。
 - **更新資安規則（不得放寬）**：只連 HTTPS＋GitHub 網域（含轉址最終網址）；Ed25519 簽章綁定「版本｜架構｜SHA-256」；只接受較新版本；解壓後檢查 bundle ID、版本、`codesign --verify --deep --strict`；替換失敗自動還原；請求不帶使用者資料。
 - Obsidian 筆記資料夾設定在 `~/.zihaiswitch/obsidian.json`（不進 git，repo 是公開的，不要把 vault 路徑寫進程式）；每次發版整篇覆蓋，模組第一行 docstring 會出現在筆記的「程式結構」表，要保持正確。

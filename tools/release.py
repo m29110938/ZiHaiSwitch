@@ -2,6 +2,10 @@
 
     .venv/bin/python tools/release.py keygen   # 第一次：產生更新簽章金鑰（私鑰只存在本機）
     .venv/bin/python tools/release.py build    # 打包 .app → zip → 簽章，輸出到 dist/
+    .venv/bin/python tools/release.py publish  # 把 dist/ 的版本發佈成 GitHub Release（需要 gh 已登入）
+    .venv/bin/python tools/release.py ship     # build ＋ publish 一次完成
+
+發佈前會檢查：程式碼已 commit 並 push、dist/ 的版本與簽章正確、該版本的 tag 還不存在。
 
 私鑰位置：~/.zihaiswitch/update_signing.key（權限 600，絕不能進 git 或分享）。
 私鑰遺失 = 舊版使用者再也無法自動更新；請另外備份到安全的地方。
@@ -129,8 +133,68 @@ def build() -> None:
         print(f"Obsidian 同步失敗（不影響發版）：{e}")
 
 
+# ---------------------------------------------------------------- publish
+def _out(cmd: list[str]) -> str:
+    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True).stdout.strip()
+
+
+def publish() -> None:
+    ver, tag = V.VERSION, f"v{V.VERSION}"
+    arch = "arm64" if platform.machine() == "arm64" else "x86_64"
+    zpath = DIST / f"ZiHaiSwitch-{ver}-macos-{arch}.zip"
+    spath = Path(str(zpath) + ".sig")
+    notes = DIST / "release-notes.md"
+    if not shutil.which("gh"):
+        sys.exit("找不到 gh（GitHub CLI），請先安裝並 gh auth login")
+
+    # 1. dist/ 是這個版本、簽章對得上內建公鑰
+    for f in (zpath, spath, notes):
+        if not f.is_file():
+            sys.exit(f"缺少 {f.name}，請先執行 build")
+    info = plistlib.loads((DIST / "ZiHaiSwitch.app" / "Contents" / "Info.plist").read_bytes())
+    if info.get("CFBundleShortVersionString") != ver:
+        sys.exit(f"dist/ 的 App 版本是 {info.get('CFBundleShortVersionString')}，不是 {ver}，請重新 build")
+    digest = hashlib.sha256(zpath.read_bytes()).hexdigest()
+    sig = bytes.fromhex(spath.read_text().strip())
+    if not ed25519.verify(bytes.fromhex(V.UPDATE_PUBLIC_KEY), updater.signed_message(ver, arch, digest), sig):
+        sys.exit("簽章驗證失敗，停止發佈")
+
+    # 2. 程式碼已 commit 並 push（Release 的 tag 要指向 GitHub 上看得到的那一版）
+    if _out(["git", "status", "--porcelain"]):
+        sys.exit("還有沒 commit 的修改，請先 commit 並 push")
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=ROOT, check=True)
+    head = _out(["git", "rev-parse", "HEAD"])
+    if head != _out(["git", "rev-parse", "origin/main"]):
+        sys.exit("本機與 GitHub 的 main 不一致，請先 push")
+
+    # 3. 這個版本還沒發佈過
+    if subprocess.run(["gh", "release", "view", tag, "-R", V.UPDATE_REPO],
+                      capture_output=True).returncode == 0:
+        sys.exit(f"{tag} 已經發佈過了；要發新版請先改 version.py 的 VERSION")
+
+    run(["gh", "release", "create", tag, str(zpath), str(spath), "-R", V.UPDATE_REPO,
+         "--target", head, "--title", tag, "--notes-file", str(notes)])
+    subprocess.run(["git", "fetch", "-q", "--tags", "origin"], cwd=ROOT)
+
+    # 4. 用 App 的更新流程確認抓得到、下載回來的檔案一模一樣
+    rel = updater.latest_release()
+    got = hashlib.sha256(updater._get(rel.zip_url, updater.MAX_ZIP_BYTES)).hexdigest() if rel.zip_url else ""
+    if rel.version != ver or not rel.sig_url or got != digest:
+        sys.exit(f"已建立 {tag}，但驗證不符（最新版 {rel.version}），請到 GitHub 檢查")
+    print(f"\n已發佈 {tag}：{rel.page_url}")
+    print("  檢查更新抓得到這個版本，下載檔案與本機一致")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["keygen", "build"])
+    ap.add_argument("cmd", choices=["keygen", "build", "publish", "ship"])
     a = ap.parse_args()
-    keygen() if a.cmd == "keygen" else build()
+    if a.cmd == "keygen":
+        keygen()
+    elif a.cmd == "build":
+        build()
+    elif a.cmd == "publish":
+        publish()
+    else:
+        build()
+        publish()

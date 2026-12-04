@@ -76,13 +76,14 @@ MIT 授權允許你改完後自己發佈。為了不和原版的自動更新混�
 
 ## 發版
 
+1. 改 `version.py` 的 `VERSION`，並在 `CHANGELOG.md` 加上該版本的段落，commit 並 push
+2. 打包、簽章並發佈成 GitHub Release（需要先安裝 [GitHub CLI](https://cli.github.com/) 並 `gh auth login`）：
+
 ```bash
-.venv/bin/python tools/release.py build    # 打包＋簽章，輸出到 dist/
+.venv/bin/python tools/release.py ship
 ```
 
-1. 改 `version.py` 的 `VERSION`，並在 `CHANGELOG.md` 加上該版本的段落
-2. 執行 `build`，到 GitHub 新增 Release，tag 為 `v版本號`
-3. 上傳 `dist/` 裡的 `.zip` 與 `.zip.sig`（檔名不要改），說明貼 `dist/release-notes.md`
+只想打包不發佈用 `build`；已經打包好要發佈用 `publish`。沒有 gh 的話，也可以手動到 GitHub 新增 Release（tag `v版本號`），上傳 `dist/` 裡的 `.zip` 與 `.zip.sig`（檔名不要改），說明貼 `dist/release-notes.md`。
 
 使用到的技術整理在 [docs/TECH.md](docs/TECH.md)。若有用 Obsidian，可執行 `tools/obsidian_sync.py --dir <vault 資料夾>`，之後每次 `build` 會自動把功能、技術與版本紀錄同步成一篇筆記。
 
