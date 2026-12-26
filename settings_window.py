@@ -24,6 +24,7 @@ from AppKit import (
 )
 from Foundation import NSAttributedString, NSMakeRect, NSObject
 
+from i18n import t
 import keymap
 import ui
 
@@ -60,7 +61,7 @@ class SettingsController(NSObject):
         style = 1 | 2 | 4  # titled | closable | miniaturizable
         win = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
             NSMakeRect(0, 0, WIN_W, WIN_H), style, NSBackingStoreBuffered, False)
-        win.setTitle_("自訂按鍵")
+        win.setTitle_(t("自訂按鍵"))
         win.setReleasedWhenClosed_(False)
         content = win.contentView()
 
@@ -95,7 +96,7 @@ class SettingsController(NSObject):
             return b
 
         # 全部按鍵：一鍵切換整組音效（= 選單「音效」）
-        label("全部按鍵", MARGIN, WIN_H - MARGIN - 24, 70)
+        label(t("全部按鍵"), MARGIN, WIN_H - MARGIN - 24, 70)
         self.all_popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
             NSMakeRect(MARGIN + 72, WIN_H - MARGIN - 30, 230, 28), False)
         self.all_popup.setTarget_(self)
@@ -103,9 +104,9 @@ class SettingsController(NSObject):
         content.addSubview_(self.all_popup)
 
         py = MARGIN + TEST_H
-        self.key_label = label("", MARGIN, py + 42, 150, bold=True)
-        label("按下", 180, py + 44, 40)
-        label("放開", 180, py + 6, 40)
+        self.key_label = label("", MARGIN, py + 42, 125, bold=True)
+        label(t("按下"), 150, py + 44, 62).setAlignment_(2)  # 靠右
+        label(t("放開"), 150, py + 6, 62).setAlignment_(2)
         self.down_popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
             NSMakeRect(220, py + 38, 230, 28), False)
         self.up_popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
@@ -114,11 +115,11 @@ class SettingsController(NSObject):
             p.setTarget_(self)
             p.setAction_(act)
             content.addSubview_(p)
-        self.preview_btn = button("試聽", 460, py + 37, 80, "preview:")
-        self.reset_btn = button("重設", 460, py - 1, 80, "resetKey:")
+        self.preview_btn = button(t("試聽"), 460, py + 37, 80, "preview:")
+        self.reset_btn = button(t("重設"), 460, py - 1, 80, "resetKey:")
 
         # 試打區：直接打字感受整體音效（按下的鍵會在鍵盤上亮起）
-        label("試打", MARGIN, MARGIN + 70, 60)
+        label(t("試打"), MARGIN, MARGIN + 70, 60)
         scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(MARGIN, MARGIN, KB_W, 64))
         scroll.setHasVerticalScroller_(True)
         scroll.setBorderType_(2)
@@ -163,7 +164,7 @@ class SettingsController(NSObject):
         for p in (self.down_popup, self.up_popup):
             p.removeAllItems()
             menu = p.menu()
-            groups = [[("default", "預設"), ("none", "無聲")], lib.builtin_options(), lib.user_options()]
+            groups = [[("default", t("預設")), ("none", t("無聲"))], lib.builtin_options(), lib.user_options()]
             for gi, group in enumerate(groups):
                 if not group:
                     continue
@@ -244,8 +245,8 @@ class SettingsController(NSObject):
         sid = sender.selectedItem().representedObject()
         n = len(cfg["keys"])
         if n:
-            alert = ui.alert("全部按鍵改用「%s」" % sender.selectedItem().title(),
-                             f"會清除 {n} 個按鍵的個別設定", ("套用", "取消"))
+            alert = ui.alert(t("全部按鍵改用「{name}」", name=sender.selectedItem().title()),
+                             t("會清除 {n} 個按鍵的個別設定", n=n), (t("套用"), t("取消")))
             if alert.runModal() != 1000:
                 self.select_popup(sender, cfg["profile"])
                 return

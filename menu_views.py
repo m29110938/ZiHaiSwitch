@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from i18n import t
 import version as V
 from paths import ASSETS
 
@@ -20,12 +21,12 @@ def volume_view(initial: int, on_change):
 
     target = _VolumeTarget.alloc().init()
     view = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, 250, 30))
-    title = NSTextField.labelWithString_("音量")
-    title.setFrame_(NSMakeRect(28, 6, 40, 18))
+    title = NSTextField.labelWithString_(t("音量"))
+    title.setFrame_(NSMakeRect(28, 6, 54, 18))
     title.setFont_(NSFont.menuFontOfSize_(0))
     slider = NSSlider.sliderWithValue_minValue_maxValue_target_action_(
         initial, 0, 100, target, objc.selector(target.changed_, signature=b"v@:@"))
-    slider.setFrame_(NSMakeRect(68, 4, 136, 22))
+    slider.setFrame_(NSMakeRect(82, 4, 122, 22))
     slider.setContinuous_(True)
     pct = NSTextField.labelWithString_(f"{initial}%")
     pct.setFrame_(NSMakeRect(208, 6, 40, 18))

@@ -9,6 +9,8 @@ import subprocess
 import threading
 import time
 
+import i18n
+from i18n import t
 import library
 import login_item
 import pack_panels
@@ -19,7 +21,7 @@ import updater
 import version as V
 from audio_engine import BLOCKSIZE, AudioEngine, volume_to_gain
 from key_tap import (INPUT_MONITORING_URL, PERMISSION_HINT, KeyTap, listen_access, request_permission,
-                     secure_input_enabled)
+                     reset_permission, secure_input_enabled)
 from menu_views import ICON_DIR, menu_opener, status_icon, style_header, volume_view
 from paths import app_bundle
 from player import SwitchPlayer
@@ -32,6 +34,7 @@ def run_app() -> None:
     from import_window import open_import
     from record_window import open_record
     from settings_window import open_settings, refresh_key_window
+    import welcome_window
 
     # 不在 Dock 顯示（只常駐狀態列）
     NSApplication.sharedApplication().setActivationPolicy_(1)  # NSApplicationActivationPolicyAccessory
@@ -46,8 +49,7 @@ def run_app() -> None:
 
     print(f"[ZiHaiSwitch] 音訊輸出延遲 {engine.output_latency_ms:.1f} ms，"
           f"block {BLOCKSIZE} ({BLOCKSIZE / sg.SAMPLE_RATE * 1000:.1f} ms)")
-    granted = request_permission()
-    listening = tap.start() and granted
+    listening = listen_access() and tap.start() and tap.active()
     if not listening:
         print(PERMISSION_HINT)
     else:
@@ -64,10 +66,10 @@ def run_app() -> None:
             self.secure = False
             self._save_timer = None
 
-            self.mute_item = rumps.MenuItem("音效開啟", callback=self.toggle_mute)
+            self.mute_item = rumps.MenuItem(t("音效開啟"), callback=self.toggle_mute)
             self.mute_item.state = int(not cfg["muted"])
 
-            self.volume_item = rumps.MenuItem("音量")
+            self.volume_item = rumps.MenuItem(t("音量"))
             view, self._vol_target, self._vol_slider = volume_view(cfg["volume"], self.set_volume)
             self.volume_item._menuitem.setView_(view)
 
@@ -75,24 +77,25 @@ def run_app() -> None:
             self.no_access = not listening
             self._access_ticks = 0
             self._access_fails = 0
+            self._asked = False        # 按過引導視窗的「打開系統設定」；還在看說明時不要自動重開
             self._tap_off = 0          # 監聽被系統停用的連續次數
             self._probation = False    # 剛重建的監聽：再確認一輪仍啟用才算恢復
-            self.access_item = rumps.MenuItem("開啟輸入監控權限…", callback=self.open_access)
+            self.access_item = rumps.MenuItem(t("開啟輸入監控權限…"), callback=self.open_access)
 
-            self.header = rumps.MenuItem(V.APP_NAME)
+            self.header = rumps.MenuItem(t(V.APP_NAME))
             style_header(self.header._menuitem)
 
-            self.profile_menu = rumps.MenuItem("音效")
+            self.profile_menu = rumps.MenuItem(t("音效"))
             self.build_profile_menu()
 
-            self.bell_item = rumps.MenuItem("打字機 Enter 鈴聲", callback=self.toggle_bell)
+            self.bell_item = rumps.MenuItem(t("打字機 Enter 鈴聲"), callback=self.toggle_bell)
             self.bell_item.state = int(cfg["bell"])
 
-            self.update_item = rumps.MenuItem("檢查更新…", callback=self.update_clicked)
-            self.auto_update_item = rumps.MenuItem("自動檢查更新", callback=self.toggle_auto_update)
+            self.update_item = rumps.MenuItem(t("檢查更新…"), callback=self.update_clicked)
+            self.auto_update_item = rumps.MenuItem(t("自動檢查更新"), callback=self.toggle_auto_update)
             self.auto_update_item.state = int(cfg["auto_update"])
-            self.export_item = rumps.MenuItem("匯出音效包…", callback=self.export_pack)
-            self.login_item = rumps.MenuItem("登入時自動啟動", callback=self.toggle_login)
+            self.export_item = rumps.MenuItem(t("匯出音效包…"), callback=self.export_pack)
+            self.login_item = rumps.MenuItem(t("登入時自動啟動"), callback=self.toggle_login)
             self.login_item._menuitem.setHidden_(not login_item.available())  # 原始碼執行、macOS 12 不支援
             self._ui_queue = queue.Queue()
             self._latest = None      # 已知的新版本 Release
@@ -107,18 +110,18 @@ def run_app() -> None:
                 None,
                 self.profile_menu,
                 self.bell_item,
-                rumps.MenuItem("匯入音效…", callback=self.open_import),
-                rumps.MenuItem("從錄音建立音效…", callback=self.open_record),
-                rumps.MenuItem("自訂按鍵…", callback=self.open_keys),
+                rumps.MenuItem(t("匯入音效…"), callback=self.open_import),
+                rumps.MenuItem(t("從錄音建立音效…"), callback=self.open_record),
+                rumps.MenuItem(t("自訂按鍵…"), callback=self.open_keys),
                 None,
-                rumps.MenuItem("匯入音效包…", callback=self.import_pack),
+                rumps.MenuItem(t("匯入音效包…"), callback=self.import_pack),
                 self.export_item,
                 None,
                 self.login_item,
                 self.update_item,
                 self.auto_update_item,
                 None,
-                rumps.MenuItem("退出", callback=self.quit),
+                rumps.MenuItem(t("退出"), callback=self.quit),
             ]
             self._menu_delegate = menu_opener(self.menu_opened)
             self.menu._menu.setDelegate_(self._menu_delegate)
@@ -245,10 +248,10 @@ def run_app() -> None:
             try:
                 sid = soundpack.import_pack(path)
             except soundpack.PackError as e:
-                self._alert("無法匯入", str(e))
+                self._alert(t("無法匯入"), str(e))
                 return
             except OSError:
-                self._alert("無法匯入", "無法儲存音效")
+                self._alert(t("無法匯入"), t("無法儲存音效"))
                 return
             sampler.load_profiles()
             lib.reload_user()
@@ -262,10 +265,10 @@ def run_app() -> None:
             try:
                 soundpack.export_pack(sid, label, dest)
             except OSError:
-                self._alert("無法匯出", "無法寫入這個位置")
+                self._alert(t("無法匯出"), t("無法寫入這個位置"))
 
         # ------------------------------------------------ 更新
-        def _alert(self, title, text="", buttons=("好",)):
+        def _alert(self, title, text="", buttons=(t("好"),)):
             import ui
 
             NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
@@ -279,7 +282,7 @@ def run_app() -> None:
                 except updater.UpdateError as e:
                     self._ui_queue.put(("error", str(e), manual))
                 except Exception:  # noqa: BLE001
-                    self._ui_queue.put(("error", "發生未預期的錯誤", manual))
+                    self._ui_queue.put(("error", t("發生未預期的錯誤"), manual))
             self._busy = True
             threading.Thread(target=work, daemon=True).start()
 
@@ -304,17 +307,18 @@ def run_app() -> None:
             self.save()
 
         def offer_update(self, rel):
-            notes = rel.notes[:800] + ("…" if len(rel.notes) > 800 else "")
+            notes = i18n.notes(rel.notes)
+            notes = notes[:800] + ("…" if len(notes) > 800 else "")
             bundle = app_bundle()
             if bundle is None:
-                if self._alert(f"有新版本 v{rel.version}", notes, ("開啟下載頁面", "稍後")) == 0:
+                if self._alert(t("有新版本 v{ver}", ver=rel.version), notes, (t("開啟下載頁面"), t("稍後"))) == 0:
                     from AppKit import NSWorkspace
                     from Foundation import NSURL
                     NSWorkspace.sharedWorkspace().openURL_(NSURL.URLWithString_(rel.page_url))
                 return
-            if self._alert(f"有新版本 v{rel.version}", notes, ("更新並重新啟動", "稍後")) != 0:
+            if self._alert(t("有新版本 v{ver}", ver=rel.version), notes, (t("更新並重新啟動"), t("稍後"))) != 0:
                 return
-            self.update_item.title = "下載更新中…"
+            self.update_item.title = t("下載更新中…")
             self._run_bg("downloaded", lambda: updater.download_verified(rel), True)
 
         def handle_ui_queue(self):
@@ -322,23 +326,23 @@ def run_app() -> None:
                 kind, payload, manual = self._ui_queue.get()
                 self._busy = False
                 if kind == "error":
-                    self.update_item.title = (f"更新到 v{self._latest.version}…" if self._latest else "檢查更新…")
+                    self.update_item.title = (t("更新到 v{ver}…", ver=self._latest.version) if self._latest else t("檢查更新…"))
                     if manual:
-                        self._alert("無法更新", payload)
+                        self._alert(t("無法更新"), payload)
                 elif kind == "checked":
                     if updater.is_newer(payload.version):
                         self._latest = payload
-                        self.update_item.title = f"更新到 v{payload.version}…"
+                        self.update_item.title = t("更新到 v{ver}…", ver=payload.version)
                         if manual:
                             self.offer_update(payload)
                     elif manual:
-                        self._alert("已是最新版本", f"目前版本 v{V.VERSION}")
+                        self._alert(t("已是最新版本"), t("目前版本 v{ver}", ver=V.VERSION))
                 elif kind == "downloaded":
                     try:
                         updater.install_and_relaunch(payload, app_bundle())
                     except updater.UpdateError as e:
-                        self.update_item.title = f"更新到 v{self._latest.version}…"
-                        self._alert("無法更新", str(e))
+                        self.update_item.title = t("更新到 v{ver}…", ver=self._latest.version)
+                        self._alert(t("無法更新"), str(e))
                         continue
                     self.quit()
 
@@ -348,10 +352,22 @@ def run_app() -> None:
             self.refresh_title()
 
         def open_access(self, _item):
-            import Quartz
+            welcome_window.show(not self.no_access, self.grant_access,
+                                self.relaunch if app_bundle() is not None else None)
 
-            Quartz.CGRequestListenEventAccess()
+        def grant_access(self):
+            """引導視窗的「打開系統設定」。"""
+            self._asked = True
+            self._access_fails = 0
+            if app_bundle() is not None and listen_access():
+                reset_permission(V.BUNDLE_ID)  # 顯示已授權、監聽卻無效：清掉舊授權再要一次
+            request_permission()
             subprocess.run(["/usr/bin/open", INPUT_MONITORING_URL], check=False)
+
+        def relaunch(self):
+            subprocess.Popen(["/bin/sh", "-c", f"sleep 1; /usr/bin/open {shlex.quote(str(app_bundle()))}"],
+                             start_new_session=True)
+            self.quit()
 
         def check_tap_health(self):
             """有權限時每 2 秒確認監聽還在運作；被系統停用就先試著重新啟用，連續兩次都不行就當作沒權限。"""
@@ -385,6 +401,7 @@ def run_app() -> None:
                     if self.secure:
                         tap.set_paused(True)
                     self.refresh_access()
+                    welcome_window.access_granted()
                 else:
                     self._probation = True
                 return
@@ -394,8 +411,7 @@ def run_app() -> None:
             tap.stop()
             if tap.start() and tap.active():
                 self._probation = True
-            bundle = app_bundle()
-            if bundle is None or self._access_fails < 3:
+            if app_bundle() is None or self._access_fails < 3 or (welcome_window.visible() and not self._asked):
                 return
             # 權限已開但這個行程拿不到（macOS 有時要重開才生效）：自動重開，一小時最多一次，避免循環
             mark = updater.CACHE_DIR.parent / "relaunch"
@@ -406,9 +422,7 @@ def run_app() -> None:
                 pass
             mark.parent.mkdir(parents=True, exist_ok=True)
             mark.touch()
-            subprocess.Popen(["/bin/sh", "-c", f"sleep 1; /usr/bin/open {shlex.quote(str(bundle))}"],
-                             start_new_session=True)
-            self.quit()
+            self.relaunch()
 
         def poll_secure_input(self, _timer):
             self.handle_ui_queue()
@@ -431,6 +445,8 @@ def run_app() -> None:
             rumps.quit_application()
 
     app = ZiHaiApp()
+    if not listening:  # 選單列準備好之後再顯示授權引導
+        rumps.Timer(lambda timer: (timer.stop(), app.open_access(None)), 0.5).start()
     updater.cleanup_cache()
     if cfg["auto_update"] and time.time() - cfg["last_update_check"] > 24 * 3600:
         threading.Timer(15, lambda: app.start_check(manual=False)).start()

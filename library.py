@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from i18n import t
 import soundbank as sg
 import wavio
 
@@ -44,12 +45,12 @@ DEFAULT_CONFIG = {
 }
 
 KIND_LABELS = {
-    "normal": "一般鍵",
-    "space": "空白鍵",
+    "normal": t("一般鍵"),
+    "space": t("空白鍵"),
     "enter": "Enter",
-    "enter_bell": "Enter＋鈴聲",
+    "enter_bell": t("Enter＋鈴聲"),
     "backspace": "Backspace",
-    "modifier": "修飾鍵",
+    "modifier": t("修飾鍵"),
 }
 
 
@@ -105,7 +106,7 @@ def prepare_sample(data: np.ndarray) -> np.ndarray:
         data = data.mean(axis=1)
     peak = float(np.max(np.abs(data))) if len(data) else 0.0
     if peak <= 1e-6:
-        raise ValueError("音檔沒有聲音")
+        raise ValueError(t("音檔沒有聲音"))
     thr = peak * 10 ** (-45 / 20)
     loud = np.nonzero(np.abs(data) > thr)[0]
     start = max(0, loud[0] - int(sg.SAMPLE_RATE * 0.001))
@@ -121,7 +122,7 @@ def default_name(stem: str) -> str:
     parts = stem.split("__")
     if len(parts) >= 3 and parts[0].isdigit():
         stem = "__".join(parts[2:])
-    return stem.replace("_", " ").replace("-", " ").strip() or "音效"
+    return stem.replace("_", " ").replace("-", " ").strip() or t("音效")
 
 
 def load_names() -> dict[str, str]:
@@ -156,7 +157,7 @@ def import_sound(src: str | Path, name: str | None = None) -> str:
             capture_output=True, text=True,
         )
         if r.returncode != 0:
-            raise ValueError("無法讀取這個音檔格式")
+            raise ValueError(t("無法讀取這個音檔格式"))
         _, data = wavio.read_wav(tmp)
     return add_sound(prepare_sample(data), src.stem, name or default_name(src.stem))
 
@@ -216,13 +217,13 @@ class SoundLibrary:
 
     def label(self, sid: str) -> str:
         if sid in ("default", None):
-            return "預設"
+            return t("預設")
         if sid == "none":
-            return "無聲"
+            return t("無聲")
         for k, v in self.builtin_options() + self.user_options():
             if k == sid:
                 return v
-        return "預設"
+        return t("預設")
 
     def samples(self, sid: str, up: bool) -> list[np.ndarray] | None:
         """回傳樣本變體；None 表示找不到（呼叫端改用預設）。"""

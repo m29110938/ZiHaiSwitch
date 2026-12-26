@@ -17,6 +17,7 @@ from AppKit import (
 )
 from Foundation import NSMakeRect, NSObject
 
+from i18n import t
 import library
 import ui
 import soundbank as sg
@@ -39,7 +40,7 @@ class ImportController(NSObject):
     def build(self):
         win = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
             NSMakeRect(0, 0, WIN_W, WIN_H), 1 | 2 | 4, NSBackingStoreBuffered, False)
-        win.setTitle_("匯入音效")
+        win.setTitle_(t("匯入音效"))
         win.setReleasedWhenClosed_(False)
         content = win.contentView()
 
@@ -47,7 +48,7 @@ class ImportController(NSObject):
         scroll.setHasVerticalScroller_(True)
         scroll.setBorderType_(2)  # bezel
         table = NSTableView.alloc().initWithFrame_(scroll.bounds())
-        for ident, title, width in (("name", "音效", 280), ("len", "長度", 70)):
+        for ident, title, width in (("name", t("音效"), 280), ("len", t("長度"), 70)):
             col = NSTableColumn.alloc().initWithIdentifier_(ident)
             col.headerCell().setStringValue_(title)
             col.setWidth_(width)
@@ -68,9 +69,9 @@ class ImportController(NSObject):
             content.addSubview_(b)
             return b
 
-        self.preview_btn = button("試聽", 20, 90, "preview:")
-        self.delete_btn = button("刪除", 20 + 90 + 8, 90, "deleteSound:")
-        button("匯入…", WIN_W - 20 - 110, 110, "importSound:")
+        self.preview_btn = button(t("試聽"), 20, 90, "preview:")
+        self.delete_btn = button(t("刪除"), 20 + 90 + 8, 90, "deleteSound:")
+        button(t("匯入…"), WIN_W - 20 - 110, 110, "importSound:")
         self.window = win
         self.reload()
         win.center()
@@ -92,7 +93,7 @@ class ImportController(NSObject):
         if col.identifier() == "name":
             return label
         n = len(samples[0]) if samples else 0
-        return f"{n / sg.SAMPLE_RATE:.2f} 秒"
+        return t("{sec} 秒", sec=f"{n / sg.SAMPLE_RATE:.2f}")
 
     def tableView_setObjectValue_forTableColumn_row_(self, table, value, col, row):
         if col.identifier() != "name" or not (0 <= row < len(self.rows)):
@@ -145,7 +146,7 @@ class ImportController(NSObject):
         if not (0 <= row < len(self.rows)):
             return
         sid, label, _ = self.rows[row]
-        alert = ui.alert(f"刪除「{label}」？", "刪除後無法復原", ("刪除", "取消"))
+        alert = ui.alert(t("刪除「{name}」？", name=label), t("刪除後無法復原"), (t("刪除"), t("取消")))
         if int(alert.runModal()) != 1000:
             return
         try:
@@ -175,7 +176,7 @@ class ImportController(NSObject):
             self.ctx["on_changed"]()
             self.edit_name(added[-1])  # 匯入後直接在列表中命名
         if failed:
-            ui.alert("無法匯入", "\n".join(failed)).runModal()
+            ui.alert(t("無法匯入"), "\n".join(failed)).runModal()
 
 
 _controller = None

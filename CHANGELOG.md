@@ -1,5 +1,17 @@
 # 更新紀錄
 
+## v1.3.0
+
+- 介面支援英文，跟隨系統語言
+- 沒有「輸入監控」權限時會打開引導視窗，照步驟完成後可以直接試打
+- 更新後授權失效時，引導視窗會先清掉舊授權，不用再到系統設定手動移除
+
+---
+
+- The app is now available in English and follows your system language
+- A guide window opens when Input Monitoring isn’t allowed, with a place to try typing once it is
+- If the permission stops working after an update, the guide clears the old one, so you no longer need to remove it in System Settings
+
 ## v1.2.0
 
 - 支援 Intel Mac；Apple 晶片版也改為真正能在 macOS 12 以上執行（之前的安裝檔在較舊的 macOS 可能打不開）

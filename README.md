@@ -1,6 +1,12 @@
 # 自嗨軸 ZiHaiSwitch
 
+繁體中文 ｜ [English](README.en.md)
+
 macOS 狀態列小工具：打字時在耳機裡播放機械鍵盤音效。無聲鍵盤也能有青軸的爽感。
+
+[![示範影片：點一下播放有聲版](docs/demo.gif)](docs/demo.mp4)
+
+**▶ [播放有聲版](docs/demo.mp4)**（22 秒，5 種內建音效）
 
 - 5 種真實錄音音效：茶軸、青軸、紅軸、黑軸、打字機
 - 按下到出聲約 5ms，按下、放開各有一聲
@@ -10,6 +16,7 @@ macOS 狀態列小工具：打字時在耳機裡播放機械鍵盤音效。無�
 - 可設定登入時自動啟動（macOS 13 以上）
 - 閒置 CPU 約 0.3%，不影響電腦自動睡眠；安裝檔約 23～27MB
 - 內建檢查更新，新版本經簽章驗證後一鍵安裝
+- 介面有繁體中文和英文，跟隨系統語言
 
 ## 下載安裝
 
@@ -18,7 +25,7 @@ macOS 狀態列小工具：打字時在耳機裡播放機械鍵盤音效。無�
 3. 第一次開啟：因為沒有 Apple 開發者簽章，macOS 會擋下來
    - 在 App 上按右鍵 → 打開 → 打開
    - 或到「系統設定 → 隱私權與安全性」，在下方按「強制打開」
-4. 依提示到「系統設定 → 隱私權與安全性 → 輸入監控」開啟 ZiHaiSwitch，再重新開啟 App
+4. 照畫面上的步驟允許「輸入監控」
 5. 狀態列出現 8-bit 喇叭圖示就完成了
 
 需求：macOS 12 以上（Apple 晶片或 Intel）。
@@ -53,6 +60,7 @@ python3 -m venv .venv
 
 - **回報問題／許願**：開 [Issue](../../issues)，附上 macOS 版本與重現步驟
 - **改程式**：fork → 開分支 → 改完跑 `python -m unittest` 和 `main.py --selftest` → 發 Pull Request
+- **介面文字**：程式裡用 `t("中文")`，英文加在 `i18n.py`
 - **新增內建音效**：只收 CC0 或可商用授權的錄音，用 `tools/slice_recording.py` 切片，並把來源與授權記錄到 [SOUND_SOURCES.md](SOUND_SOURCES.md)
 
 不能違反的規則（PR 一律檢查）：
@@ -79,7 +87,7 @@ MIT 授權允許你改完後自己發佈。為了不和原版的自動更新混�
 
 ## 發版
 
-1. 改 `version.py` 的 `VERSION`，並在 `CHANGELOG.md` 加上該版本的段落，commit 並 push
+1. 改 `version.py` 的 `VERSION`，並在 `CHANGELOG.md` 加上該版本的段落（中文在前、英文在後，中間用一行 `---` 分隔），commit 並 push
 2. 第一次先建立打包環境（下載 Apple 晶片與 Intel 兩套 Python 到 `.build-env/`）：`.venv/bin/python tools/build_env.py`
 3. 打包兩種架構、簽章並發佈成 GitHub Release（需要先安裝 [GitHub CLI](https://cli.github.com/) 並 `gh auth login`）：
 

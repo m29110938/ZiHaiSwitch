@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
+from i18n import t
 import library
 import sampler
 import soundbank as sg
@@ -65,18 +66,18 @@ def export_pack(sid: str, label: str, dest: str | Path) -> None:
 # ---------------------------------------------------------------- 匯入
 def _entry(z: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
     if info.file_size > MAX_ENTRY:
-        raise PackError("音效包內容異常")
+        raise PackError(t("音效包內容異常"))
     with z.open(info) as f:
         data = f.read(MAX_ENTRY + 1)  # 不相信標示的大小
     if len(data) > MAX_ENTRY:
-        raise PackError("音效包內容異常")
+        raise PackError(t("音效包內容異常"))
     return data
 
 
 def _sample(data: bytes) -> np.ndarray:
     sr, x = wavio.parse_wav(data)
     if sr != sg.SAMPLE_RATE or x.ndim != 1 or not 0 < len(x) <= MAX_SECONDS * sr or not np.isfinite(x).all():
-        raise PackError("音效包內容異常")
+        raise PackError(t("音效包內容異常"))
     return np.clip(x, -1.0, 1.0).astype(np.float32)
 
 
@@ -85,16 +86,16 @@ def read_pack(path: str | Path) -> tuple[str, str, dict[str, list[np.ndarray]]]:
     path = Path(path)
     try:
         if path.stat().st_size > MAX_FILE:
-            raise PackError("音效包太大")
+            raise PackError(t("音效包太大"))
         with zipfile.ZipFile(path) as z:
             infos = z.infolist()
             if len(infos) > MAX_ENTRIES or sum(i.file_size for i in infos) > MAX_TOTAL:
-                raise PackError("音效包內容異常")
+                raise PackError(t("音效包內容異常"))
             meta = json.loads(_entry(z, z.getinfo("pack.json")))
             if not isinstance(meta, dict) or meta.get("type") not in ("profile", "sound"):
-                raise PackError("音效包內容異常")
+                raise PackError(t("音效包內容異常"))
             if meta.get("format") != 1:
-                raise PackError("這個音效包需要較新版本的程式")
+                raise PackError(t("這個音效包需要較新版本的程式"))
             allowed = {"sound"} if meta["type"] == "sound" else set(sampler.ALL_KINDS)
             bank: dict[str, list[np.ndarray]] = {}
             for info in sorted(infos, key=lambda i: i.filename):
@@ -105,12 +106,12 @@ def read_pack(path: str | Path) -> tuple[str, str, dict[str, list[np.ndarray]]]:
         raise
     except (OSError, ValueError, KeyError, RuntimeError, NotImplementedError, RecursionError,
             zipfile.BadZipFile, zlib.error, EOFError) as e:
-        raise PackError("這不是有效的音效包") from e
+        raise PackError(t("這不是有效的音效包")) from e
     need = ["sound"] if meta["type"] == "sound" else sampler.ALL_KINDS[:10]
     if not all(k in bank for k in need):
-        raise PackError("音效包缺少必要的聲音")
+        raise PackError(t("音效包缺少必要的聲音"))
     label = "".join(c for c in str(meta.get("label", "")) if c.isprintable()).strip()[:MAX_LABEL]
-    return meta["type"], label or "音效包", bank
+    return meta["type"], label or t("音效包"), bank
 
 
 def import_pack(path: str | Path) -> str:

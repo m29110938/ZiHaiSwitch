@@ -26,6 +26,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from i18n import t
 import ed25519
 import version as V
 
@@ -79,7 +80,7 @@ def _check_url(url: str) -> None:
     u = urllib.parse.urlparse(url)
     host = (u.hostname or "").lower()
     if u.scheme != "https" or not (host in _ALLOWED_HOSTS or host.endswith(_ALLOWED_SUFFIX)):
-        raise UpdateError("更新來源不在允許的網域內")
+        raise UpdateError(t("更新來源不在允許的網域內"))
 
 
 def _get(url: str, limit: int, accept: str = "application/octet-stream") -> bytes:
@@ -95,25 +96,25 @@ def _get(url: str, limit: int, accept: str = "application/octet-stream") -> byte
     except UpdateError:
         raise
     except Exception as e:  # noqa: BLE001
-        raise UpdateError("無法連線到 GitHub") from e
+        raise UpdateError(t("無法連線到 GitHub")) from e
     if len(data) > limit:
-        raise UpdateError("更新檔大小異常")
+        raise UpdateError(t("更新檔大小異常"))
     return data
 
 
 # ---------------------------------------------------------------- 檢查
 def latest_release(arch_name: str | None = None) -> Release:
     if "OWNER" in V.UPDATE_REPO:
-        raise UpdateError("尚未設定更新來源")
+        raise UpdateError(t("尚未設定更新來源"))
     raw = _get(f"https://api.github.com/repos/{V.UPDATE_REPO}/releases/latest", 1024 * 1024,
                accept="application/vnd.github+json")
     try:
         info = json.loads(raw)
     except ValueError as e:
-        raise UpdateError("更新資訊格式錯誤") from e
+        raise UpdateError(t("更新資訊格式錯誤")) from e
     ver = str(info.get("tag_name", "")).lstrip("vV")
     if V.parse_version(ver) is None:
-        raise UpdateError("更新資訊格式錯誤")
+        raise UpdateError(t("更新資訊格式錯誤"))
     want = asset_name(ver, arch_name)
     assets = {a.get("name"): a.get("browser_download_url") for a in info.get("assets", [])}
     return Release(
@@ -133,11 +134,11 @@ def is_newer(ver: str) -> bool:
 # ---------------------------------------------------------------- 下載與驗證
 def download_verified(rel: Release) -> Path:
     if not configured():
-        raise UpdateError("這個版本沒有內建更新簽章公鑰，請到 GitHub 手動下載")
+        raise UpdateError(t("這個版本沒有內建更新簽章公鑰，請到 GitHub 手動下載"))
     if not is_newer(rel.version):
-        raise UpdateError("不是較新的版本")
+        raise UpdateError(t("不是較新的版本"))
     if not rel.zip_url or not rel.sig_url:
-        raise UpdateError(f"新版本沒有提供 {arch()} 的安裝檔")
+        raise UpdateError(t("新版本沒有提供 {arch} 的安裝檔", arch=arch()))
     sig_hex = _get(rel.sig_url, 4096).decode("ascii", "ignore").strip()
     data = _get(rel.zip_url, MAX_ZIP_BYTES)
     digest = hashlib.sha256(data).hexdigest()
@@ -147,7 +148,7 @@ def download_verified(rel: Release) -> Path:
     except ValueError:
         ok = False
     if not ok:
-        raise UpdateError("更新檔簽章驗證失敗，已停止安裝")
+        raise UpdateError(t("更新檔簽章驗證失敗，已停止安裝"))
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="v" + rel.version + "-", dir=CACHE_DIR))
@@ -156,20 +157,20 @@ def download_verified(rel: Release) -> Path:
     out = work / "x"
     r = subprocess.run(["/usr/bin/ditto", "-x", "-k", str(zpath), str(out)], capture_output=True)
     if r.returncode != 0:
-        raise UpdateError("更新檔解壓失敗")
+        raise UpdateError(t("更新檔解壓失敗"))
     apps = [p for p in out.iterdir() if p.suffix == ".app"]
     if len(apps) != 1 or apps[0].is_symlink():
-        raise UpdateError("更新檔內容異常")
+        raise UpdateError(t("更新檔內容異常"))
     app = apps[0]
     try:
         info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
     except (OSError, plistlib.InvalidFileException) as e:
-        raise UpdateError("更新檔內容異常") from e
+        raise UpdateError(t("更新檔內容異常")) from e
     if info.get("CFBundleIdentifier") != V.BUNDLE_ID or info.get("CFBundleShortVersionString") != rel.version:
-        raise UpdateError("更新檔身分不符")
+        raise UpdateError(t("更新檔身分不符"))
     r = subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)], capture_output=True)
     if r.returncode != 0:
-        raise UpdateError("更新檔完整性檢查失敗")
+        raise UpdateError(t("更新檔完整性檢查失敗"))
     return app
 
 
@@ -194,7 +195,7 @@ fi
 def install_and_relaunch(new_app: Path, current_app: Path) -> None:
     """啟動背景安裝腳本；呼叫端接著要結束程式。"""
     if not os.access(current_app.parent, os.W_OK):
-        raise UpdateError(f"沒有權限寫入 {current_app.parent}，請手動下載新版")
+        raise UpdateError(t("沒有權限寫入 {dir}，請手動下載新版", dir=current_app.parent))
     script = new_app.parent.parent / "install.sh"
     script.write_text(_INSTALL_SH)
     os.chmod(script, 0o700)

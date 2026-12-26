@@ -20,6 +20,7 @@ from AppKit import (
 )
 from Foundation import NSMakeRect, NSObject
 
+from i18n import t
 import library
 import sampler
 import soundbank as sg
@@ -28,12 +29,12 @@ import ui
 WIN_W, WIN_H = 520, 460
 _MODAL_OK = 1
 ROLE_LABELS = {
-    "normal": "一般鍵・按下",
-    "normal_up": "一般鍵・放開",
-    "space": "空白鍵",
+    "normal": t("一般鍵・按下"),
+    "normal_up": t("一般鍵・放開"),
+    "space": t("空白鍵"),
     "enter": "Enter",
     "backspace": "Backspace",
-    "modifier": "修飾鍵",
+    "modifier": t("修飾鍵"),
 }
 
 
@@ -55,7 +56,7 @@ class RecordController(NSObject):
     def build(self):
         win = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
             NSMakeRect(0, 0, WIN_W, WIN_H), 1 | 2 | 4, NSBackingStoreBuffered, False)
-        win.setTitle_("從錄音建立音效")
+        win.setTitle_(t("從錄音建立音效"))
         win.setReleasedWhenClosed_(False)
         win.setDelegate_(self)
         content = win.contentView()
@@ -66,14 +67,14 @@ class RecordController(NSObject):
             content.addSubview_(b)
             return b
 
-        button("選擇錄音…", 20, WIN_H - 48, 120, "chooseFile:")
+        button(t("選擇錄音…"), 20, WIN_H - 48, 120, "chooseFile:")
         mine = NSPopUpButton.alloc().initWithFrame_pullsDown_(
             NSMakeRect(WIN_W - 20 - 80 - 8 - 200, WIN_H - 46, 200, 26), False)
         mine.setTarget_(self)
         mine.setAction_("pickMine:")
         content.addSubview_(mine)
         self.mine_popup = mine
-        self.delete_btn = button("刪除", WIN_W - 20 - 80, WIN_H - 48, 80, "deleteMine:")
+        self.delete_btn = button(t("刪除"), WIN_W - 20 - 80, WIN_H - 48, 80, "deleteMine:")
 
         scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(20, 64, WIN_W - 40, WIN_H - 124))
         scroll.setHasVerticalScroller_(True)
@@ -81,12 +82,12 @@ class RecordController(NSObject):
         table = NSTableView.alloc().initWithFrame_(scroll.bounds())
 
         role_cell = NSPopUpButtonCell.alloc().initTextCell_pullsDown_("", False)
-        role_cell.addItemsWithTitles_(["不使用"] + [ROLE_LABELS[r] for r in sampler.ROLES])
+        role_cell.addItemsWithTitles_([t("不使用")] + [ROLE_LABELS[r] for r in sampler.ROLES])
         role_cell.setBordered_(False)
         for ident, title, width, cell in (
-            ("time", "時間", 100, None),
-            ("role", "用途", 230, role_cell),
-            ("level", "響度", 100, None),
+            ("time", t("時間"), 100, None),
+            ("role", t("用途"), 230, role_cell),
+            ("level", t("響度"), 100, None),
         ):
             col = NSTableColumn.alloc().initWithIdentifier_(ident)
             col.headerCell().setStringValue_(title)
@@ -105,12 +106,12 @@ class RecordController(NSObject):
         content.addSubview_(scroll)
         self.table = table
 
-        self.preview_btn = button("試聽", 20, 18, 90, "preview:")
+        self.preview_btn = button(t("試聽"), 20, 18, 90, "preview:")
         name = NSTextField.alloc().initWithFrame_(NSMakeRect(WIN_W - 20 - 110 - 10 - 200, 22, 200, 24))
-        name.setPlaceholderString_("名稱")
+        name.setPlaceholderString_(t("名稱"))
         content.addSubview_(name)
         self.name_field = name
-        self.create_btn = button("建立", WIN_W - 20 - 110, 18, 110, "create:")
+        self.create_btn = button(t("建立"), WIN_W - 20 - 110, 18, 110, "create:")
         self.window = win
         self.refresh()
         win.center()
@@ -121,14 +122,14 @@ class RecordController(NSObject):
         has = bool(self.events)
         self.preview_btn.setEnabled_(has)
         self.create_btn.setEnabled_(has or self.editing is not None)
-        self.create_btn.setTitle_("儲存" if self.editing else "建立")
+        self.create_btn.setTitle_(t("儲存") if self.editing else t("建立"))
         self.name_field.setEnabled_(has or self.editing is not None)
         self.delete_btn.setEnabled_(self.editing is not None)
         # 我的音效：第一項是「新增」，其餘是自建音效
         self.mine = sampler.user_profiles()
         self.mine_popup.removeAllItems()
-        self.mine_popup.addItemWithTitle_("新增")
-        used = {"新增"}
+        self.mine_popup.addItemWithTitle_(t("新增"))
+        used = {t("新增")}
         for _, label in self.mine:
             title, n = label, 2
             while title in used:  # NSPopUpButton 同名項目會互相覆蓋
@@ -157,14 +158,14 @@ class RecordController(NSObject):
         self.ctx["on_trial"](None)
         self.audio, self.source, self.events, self.editing = None, None, [], None
         self.name_field.setStringValue_("")
-        self.window.setTitle_("從錄音建立音效")
+        self.window.setTitle_(t("從錄音建立音效"))
         self.refresh()
 
     @objc.python_method
     def load(self, x, events, source, title):
         self.audio, self.source, self.events = x, source, events
         self.top_db = max(e["peak_db"] for e in events)
-        self.window.setTitle_(f"從錄音建立音效 — {title}")
+        self.window.setTitle_(t("從錄音建立音效 — {name}", name=title))
         self.update_trial()
 
     @objc.python_method
@@ -179,7 +180,7 @@ class RecordController(NSObject):
         e = self.events[row]
         ident = col.identifier()
         if ident == "time":
-            return f"{e['start'] / sg.SAMPLE_RATE:.2f} 秒"
+            return t("{sec} 秒", sec=f"{e['start'] / sg.SAMPLE_RATE:.2f}")
         if ident == "role":
             return sampler.ROLES.index(e["role"]) + 1 if e["use"] else 0
         return f"{e['peak_db'] - self.top_db:.0f} dB"
@@ -226,10 +227,10 @@ class RecordController(NSObject):
             x = sampler.read_audio(path)[: sampler.MAX_SECONDS * sg.SAMPLE_RATE]
             events = sampler.analyze(x)
         except (ValueError, OSError):
-            self.alert("無法讀取這個音檔")
+            self.alert(t("無法讀取這個音檔"))
             return
         if not events:
-            self.alert("找不到按鍵聲", "請換一段比較安靜、按鍵聲清楚的錄音")
+            self.alert(t("找不到按鍵聲"), t("請換一段比較安靜、按鍵聲清楚的錄音"))
             return
         self.load(x, events, path, Path(path).name)
         if self.editing is None:
@@ -256,14 +257,14 @@ class RecordController(NSObject):
         if self.editing is None:
             return
         label = dict(self.mine).get(self.editing, "")
-        a = ui.alert(f"刪除「{label}」？", "刪除後無法復原", ("刪除", "取消"))
+        a = ui.alert(t("刪除「{name}」？", name=label), t("刪除後無法復原"), (t("刪除"), t("取消")))
         if int(a.runModal()) != 1000:
             return
         sid = self.editing
         try:
             sampler.delete_user_profile(sid)
         except OSError:
-            self.alert("無法刪除")
+            self.alert(t("無法刪除"))
             return
         self.reset()
         self.ctx["on_deleted"](sid)
@@ -284,7 +285,7 @@ class RecordController(NSObject):
             self.alert(str(e))
             return
         except OSError:
-            self.alert("無法儲存音效")
+            self.alert(t("無法儲存音效"))
             return
         sampler.load_profiles()
         self.ctx["on_created"](sid)

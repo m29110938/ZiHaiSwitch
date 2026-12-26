@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from i18n import t
 import library
 import soundbank as sg
 import wavio
@@ -218,7 +219,7 @@ def analyze(x: np.ndarray, limit: int = 300) -> list[dict]:
 def _ref_peak(x: np.ndarray, events: list[dict]) -> float:
     normal = [e for e in events if e["use"] and e["role"] == "normal"]
     if not normal:
-        raise ValueError("至少要勾選一個「一般鍵」")
+        raise ValueError(t("至少要勾選一個「一般鍵」"))
     return float(np.median([np.max(np.abs(x[e["start"]:e["end"]])) for e in normal])) + 1e-9
 
 
@@ -398,7 +399,8 @@ def load_profiles() -> int:
                 continue
             try:
                 info = json.loads(meta.read_text("utf-8"))
-                found.append((int(info.get("order", 100)), info["label"], d))
+                label = t(info["label"]) if base == BUNDLED_DIR else info["label"]  # 使用者取的名稱不翻譯
+                found.append((int(info.get("order", 100)), label, d))
             except (OSError, ValueError, KeyError):
                 continue
     count = 0

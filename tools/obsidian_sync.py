@@ -57,7 +57,7 @@ def readme_parts() -> tuple[str, str]:
     """回傳（簡介、功能清單）：README 標題後到第一個 ## 之前。"""
     text = _read("README.md")
     head = text.split("\n## ", 1)[0].split("\n", 1)[-1].strip()
-    intro = "\n".join(l for l in head.splitlines() if l and not l.startswith("- ")).strip()
+    intro = "\n".join(l for l in head.splitlines() if l and not l.startswith(("- ", "[![", "**▶", "繁體中文 ｜"))).strip()
     features = "\n".join(l for l in head.splitlines() if l.startswith("- "))
     return intro, features
 
@@ -99,6 +99,7 @@ def changelog(repo_url: str) -> str:
     out = []
     for p in parts:
         title, _, body = p.partition("\n")
+        body = body.split("\n---\n", 1)[0]  # 只留中文
         m = re.match(r"v(\d+\.\d+\.\d+)", title.strip())
         if m:
             date = _tag_date(m.group(1))

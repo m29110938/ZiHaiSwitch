@@ -7,6 +7,7 @@ import re
 from AppKit import NSApp, NSOpenPanel, NSPopUpButton, NSSavePanel
 from Foundation import NSMakeRect
 
+from i18n import t
 import soundpack
 
 _MODAL_OK = 1
@@ -22,7 +23,7 @@ def choose_pack() -> str | None:
 
 
 def file_name(label: str) -> str:
-    return re.sub(r"[/:\\\\\0]", "-", label).lstrip(".") or "音效包"
+    return re.sub(r"[/:\\\\\0]", "-", label).lstrip(".") or t("音效包")
 
 
 def choose_export(options: list[tuple[str, str]], current: str) -> tuple[str, str, str] | None:
@@ -39,7 +40,7 @@ def choose_export(options: list[tuple[str, str]], current: str) -> tuple[str, st
         for _, label in options:  # 直接加到 menu，同名項目才不會互相覆蓋
             menu.addItemWithTitle_action_keyEquivalent_(label, None, "")
         popup.selectItemAtIndex_(i)
-        a = ui.alert("匯出音效包", "", ("下一步", "取消"))
+        a = ui.alert(t("匯出音效包"), "", (t("下一步"), t("取消")))
         a.setAccessoryView_(popup)
         NSApp.activateIgnoringOtherApps_(True)
         if int(a.runModal()) != 1000:

@@ -16,6 +16,8 @@ ZiHaiSwitch/
 ├── key_tap.py          # CGEventTap、輸入監控權限、安全輸入偵測
 ├── menu_views.py       # 音量滑桿、標題列、狀態圖示、選單打開時的 delegate
 ├── selftest.py         # --selftest
+├── welcome_window.py   # 授權引導視窗：沒權限時顯示步驟，拿到權限後變成試打區
+├── i18n.py             # 介面語言（中文／英文，跟隨系統）：t("中文原文")＋EN 對照表
 ├── login_item.py       # 登入時自動啟動（SMAppService，macOS 13+，只有打包版可用）
 ├── soundpack.py        # 音效包 .zihaisound 匯出／匯入與檢查；pack_panels.py 是選檔／存檔面板
 ├── tests/              # unittest，不需權限、喇叭或網路；GitHub Actions 在兩種架構各跑一次
@@ -40,6 +42,7 @@ ZiHaiSwitch/
 ├── tools/release.py    # 發版：keygen、build（兩種架構測試＋打包＋zip＋簽章）、publish、ship
 ├── CHANGELOG.md / README.md
 ├── tools/make_icons.py # 產生 8-bit 圖示（狀態列 template + AppIcon.icns）
+├── tools/make_demo.py  # 產生 README 示範影片 docs/demo.mp4、demo.gif（用內建音效，需要 ffmpeg）
 ├── tools/slice_recording.py # 錄音切片 CLI（--typing 整段打字 / --down --up 單鍵 / --bell 鈴聲）
 ├── assets/profiles/    # 隨 App 發佈的真實錄音軸體（茶/青/紅/黑/打字機），由 slice_recording.py 產生
 ├── sound/              # 下載的原始錄音（不進版控，來源與授權見 SOUND_SOURCES.md）
@@ -71,9 +74,10 @@ python3 -m venv .venv
   程式啟動時會呼叫 `CGRequestListenEventAccess()` 讓系統跳授權視窗。
 - 權限授予的是**啟動 Python 的那個 App**（Terminal、iTerm、VS Code、Claude 桌面版…），不是 main.py。
 - 路徑：系統設定 → 隱私權與安全性 → 輸入監控 → 開啟對應 App；若仍抓不到，再開「輔助使用（Accessibility）」。
+- **授權引導視窗**：打包版啟動時沒權限就顯示（使用者同意在這個視窗放說明文字）；「打開系統設定」遇到「顯示已授權但監聽無效」時，先用 `tccutil reset ListenEvent <BUNDLE_ID>` 清掉自己的舊授權再重新要求。
 - 授權後必須**完全結束並重開**該 App，權限才會生效。
 - `CGEventTapCreate` 回傳 `None` ＝ 沒權限，程式會在終端機印出引導文字。
-- 沒權限時選單第二行顯示「開啟輸入監控權限…」（點了呼叫 `CGRequestListenEventAccess` 並打開系統設定的輸入監控頁），狀態列圖示顯示 muted；每 2 秒用 `CGPreflightListenEventAccess` 即時檢查，有權限就拆掉舊監聽、`tap.start()` 重建，連續兩輪 `CGEventTapIsEnabled` 都是啟用才隱藏項目。打包版連續 3 次失敗就自動重開自己（`~/Library/Caches/ZiHaiSwitch/relaunch` 記時間，一小時最多一次防循環）。
+- 沒權限時選單第二行顯示「開啟輸入監控權限…」（點了打開授權引導視窗），狀態列圖示顯示 muted；每 2 秒用 `CGPreflightListenEventAccess` 即時檢查，有權限就拆掉舊監聽、`tap.start()` 重建，連續兩輪 `CGEventTapIsEnabled` 都是啟用才隱藏項目。打包版連續 3 次失敗就自動重開自己（`~/Library/Caches/ZiHaiSwitch/relaunch` 記時間，一小時最多一次防循環）。
 - **授權失效時系統仍會建立監聽，但把它停用**（`CGGetEventTapList` 看得到 enabled=False），所以光看 `CGEventTapCreate` 不夠：有權限狀態下也每 2 秒檢查 `KeyTap.active()`，被停用先 `CGEventTapEnable` 重新啟用，連續兩次不行就切成沒權限狀態。
 - `KeyTap.stop()` 只做停用＋`CFRunLoopStop`，釋放（RemoveSource／Invalidate）一定在監聽自己的執行緒做；跨執行緒 Invalidate 會 segfault。
 - ad-hoc 簽章的 App 每次更新後簽章改變，系統會把舊授權視為另一個 App：要在輸入監控列表「−」移除後重新授權（只切開關常常無效）。
@@ -145,6 +149,7 @@ python3 -m venv .venv
 - 發新版：改 `version.py` 的 `VERSION` → `CHANGELOG.md` 加 `## vX.Y.Z` 段落 → commit＋push → `tools/release.py ship`（build＋publish）。
   publish 用 `gh`（已登入 m29110938）建立 Release 並上傳 zip／sig；發佈前檢查：工作目錄乾淨、HEAD＝origin/main、dist/ 版本＝VERSION、簽章通過、tag 不存在；發佈後用 updater 實際抓最新版並比對下載檔 SHA-256。
 - **打包環境**：一定用 `tools/build_env.py` 的 Python，不能用 Homebrew 的（它只支援目前這版 macOS；v1.1.2 以前的安裝檔標示 macOS 12 但實際含 macOS 26／27 的檔案）。`release.py build` 會檢查每個執行檔的架構與最低系統版本 ≤ 12.0。兩種架構都要一起發佈，否則該架構的使用者無法更新。
+- **雙語**：介面文字一律 `t("中文")` 並在 `i18n.EN` 補英文（`tests/test_i18n.py` 會擋漏翻）；使用者自己取的名稱不翻譯。CHANGELOG 每版中文在前、英文在後，用一行 `---` 分隔，App 依語言只顯示一半。README.md 與 README.en.md 要一起改。
 - **輕量化規則**：執行時只能依賴 numpy / sounddevice / rumps / pyobjc / certifi；scipy 只給程序化合成工具用（切片的高通濾波已改純 numpy 頻域實作），打包時 `--exclude-module scipy`。新增執行時依賴前要先確認體積。
 - **更新資安規則（不得放寬）**：只連 HTTPS＋GitHub 網域（含轉址最終網址）；Ed25519 簽章綁定「版本｜架構｜SHA-256」；只接受較新版本；解壓後檢查 bundle ID、版本、`codesign --verify --deep --strict`；替換失敗自動還原；請求不帶使用者資料。
 - Obsidian 筆記資料夾設定在 `~/.zihaiswitch/obsidian.json`（不進 git，repo 是公開的，不要把 vault 路徑寫進程式）；每次發版整篇覆蓋，模組第一行 docstring 會出現在筆記的「程式結構」表，要保持正確。

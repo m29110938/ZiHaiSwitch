@@ -40,6 +40,7 @@ KEY_PATH = Path.home() / ".zihaiswitch" / "update_signing.key"
 DIST = ROOT / "dist"
 BUILD = ROOT / "build"
 ARCHS = tuple(build_env.PYTHONS)
+DISPLAY_NAMES = {"en": "ZiHaiSwitch", "zh_TW": "自嗨軸"}
 
 
 def run(cmd: list[str], **kw) -> None:
@@ -127,14 +128,20 @@ def build_arch(arch: str, sk: bytes) -> Path:
     info = plistlib.loads(plist_path.read_bytes())
     info.update({
         "CFBundleName": "ZiHaiSwitch",
-        "CFBundleDisplayName": "自嗨軸",
+        "CFBundleDisplayName": "ZiHaiSwitch",
         "CFBundleShortVersionString": V.VERSION,
         "CFBundleVersion": V.VERSION,
+        "CFBundleDevelopmentRegion": "en",   # 系統語言不是中文就用英文
+        "CFBundleLocalizations": list(DISPLAY_NAMES),
         "LSUIElement": True,                 # 不在 Dock 顯示
         "LSMinimumSystemVersion": build_env.MIN_MACOS,
         "NSHumanReadableCopyright": "ZiHaiSwitch",
     })
     plist_path.write_bytes(plistlib.dumps(info))
+    for lang, name in DISPLAY_NAMES.items():
+        d = app / "Contents" / "Resources" / f"{lang}.lproj"
+        d.mkdir(exist_ok=True)
+        (d / "InfoPlist.strings").write_bytes(plistlib.dumps({"CFBundleDisplayName": name}))
     # 改過 Info.plist 必須重新簽章（ad-hoc）
     run(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(app)])
     run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)])

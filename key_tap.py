@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ctypes
+import subprocess
 import threading
 
 from player import KeyKind, classify
@@ -145,14 +146,16 @@ def listen_access() -> bool:
 INPUT_MONITORING_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
 
 
-def request_permission() -> bool:
-    """listen-only event tap 需要「輸入監控」權限；沒有就請系統跳出授權。"""
+def request_permission() -> None:
+    """請系統跳出「輸入監控」授權，並把 App 加進系統設定的列表。"""
     import Quartz
 
-    if Quartz.CGPreflightListenEventAccess():
-        return True
     Quartz.CGRequestListenEventAccess()
-    return False
+
+
+def reset_permission(bundle_id: str) -> None:
+    """清掉這個 App 自己的舊授權。更新後簽章改變，舊授權看起來是開的卻無效，要清掉才能重新授權。"""
+    subprocess.run(["/usr/bin/tccutil", "reset", "ListenEvent", bundle_id], capture_output=True, check=False)
 
 
 PERMISSION_HINT = """

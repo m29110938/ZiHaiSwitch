@@ -28,6 +28,7 @@ CGEventTap（listen-only，獨立執行緒）
 | 簽章 | 自寫 Ed25519（RFC 8032） | 驗證更新檔，免第三方加密套件 |
 | 登入啟動 | `SMAppService`（ServiceManagement） | 登入時自動啟動（macOS 13 以上） |
 | 打包 | PyInstaller ＋ python-build-standalone | 產生 Apple 晶片與 Intel 兩版 .app，最低支援 macOS 12 |
+| 雙語介面 | 自寫 `i18n.py` | 中文、英文，跟隨系統語言，免 gettext |
 | 測試 | unittest、GitHub Actions | 兩種架構自動測試，包含隱私與更新資安規則 |
 
 ## 低延遲音訊
