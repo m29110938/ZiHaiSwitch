@@ -26,11 +26,15 @@ CGEventTap（listen-only，獨立執行緒）
 | 轉檔 | macOS 內建 `afconvert` | 匯入 wav／mp3／m4a／aiff／flac，免額外套件 |
 | HTTPS | urllib ＋ certifi | 檢查更新（只連 GitHub） |
 | 簽章 | 自寫 Ed25519（RFC 8032） | 驗證更新檔，免第三方加密套件 |
-| 打包 | PyInstaller | 產生 .app，排除 scipy 等大型套件 |
+| 登入啟動 | `SMAppService`（ServiceManagement） | 登入時自動啟動（macOS 13 以上） |
+| 打包 | PyInstaller ＋ python-build-standalone | 產生 Apple 晶片與 Intel 兩版 .app，最低支援 macOS 12 |
+| 測試 | unittest、GitHub Actions | 兩種架構自動測試，包含隱私與更新資安規則 |
 
 ## 低延遲音訊
 
-- 取樣率 48kHz（CoreAudio 原生，避免系統重取樣），blocksize 128（約 2.7ms），`latency="low"`，實測輸出延遲約 5.4ms
+- 取樣率 48kHz（CoreAudio 原生，避免系統重取樣），blocksize 128（約 2.7ms），`latency="low"`，實測輸出延遲約 5.4ms（耳機孔；MacBook Pro 內建喇叭約 19ms）
+- 每 0.5 秒檢查串流：預設輸出裝置改變、睡眠喚醒或 callback 停止時，在背景自動重開串流
+- 30 秒沒發聲就暫停輸出，不擋電腦自動睡眠；下一個按鍵約 10ms 恢復
 - 音訊 callback 內不做配置、鎖、I/O；新聲音一律經 `deque` 傳入
 - 音高抖動在按鍵執行緒先重取樣（約 30µs），callback 只做加總
 - 最多 24 個聲部同時發聲，快速連打不互相截斷；以 `tanh` 軟削波避免疊加爆音
@@ -45,6 +49,11 @@ CGEventTap（listen-only，獨立執行緒）
   - 響度中位數以上為「按下」、以下為「放開」
   - 大鍵（空白、Enter、Backspace）取頻譜重心最低、聲音最長的按下聲
 - 從錄音建立音效：App 內直接切片，每聲選用途，編輯中即時套用到打字聲；保留 16-bit 原始錄音與選擇，可再編輯
+
+## 音效包
+
+- `.zihaisound`：zip 內含 `pack.json` 與 16-bit WAV；匯出不含原始錄音
+- 匯入時不解壓到磁碟，限制大小、數量與檔名，每個 WAV 檢查取樣率、長度與數值後才重新寫檔；有一項不符就整包拒絕
 
 ## 隱私設計
 
@@ -64,7 +73,7 @@ CGEventTap（listen-only，獨立執行緒）
 
 - 執行時只依賴 numpy、sounddevice、rumps、pyobjc、certifi
 - 自寫 WAV 讀寫（`wavio.py`）與頻域濾波，打包時排除 scipy
-- 閒置 CPU 約 0.1～0.2%，安裝檔約 17.6MB
+- 閒置 CPU 約 0.3%，安裝檔約 23MB（Apple 晶片）／27MB（Intel）
 
 ## 圖示
 

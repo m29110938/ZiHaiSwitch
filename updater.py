@@ -62,8 +62,8 @@ def arch() -> str:
     return "arm64" if platform.machine() == "arm64" else "x86_64"
 
 
-def asset_name(ver: str) -> str:
-    return f"ZiHaiSwitch-{ver}-macos-{arch()}.zip"
+def asset_name(ver: str, arch_name: str | None = None) -> str:
+    return f"ZiHaiSwitch-{ver}-macos-{arch_name or arch()}.zip"
 
 
 def signed_message(ver: str, arch_name: str, sha256_hex: str) -> bytes:
@@ -102,7 +102,7 @@ def _get(url: str, limit: int, accept: str = "application/octet-stream") -> byte
 
 
 # ---------------------------------------------------------------- 檢查
-def latest_release() -> Release:
+def latest_release(arch_name: str | None = None) -> Release:
     if "OWNER" in V.UPDATE_REPO:
         raise UpdateError("尚未設定更新來源")
     raw = _get(f"https://api.github.com/repos/{V.UPDATE_REPO}/releases/latest", 1024 * 1024,
@@ -114,7 +114,7 @@ def latest_release() -> Release:
     ver = str(info.get("tag_name", "")).lstrip("vV")
     if V.parse_version(ver) is None:
         raise UpdateError("更新資訊格式錯誤")
-    want = asset_name(ver)
+    want = asset_name(ver, arch_name)
     assets = {a.get("name"): a.get("browser_download_url") for a in info.get("assets", [])}
     return Release(
         version=ver,

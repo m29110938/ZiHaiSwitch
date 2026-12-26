@@ -158,11 +158,16 @@ def import_sound(src: str | Path, name: str | None = None) -> str:
         if r.returncode != 0:
             raise ValueError("無法讀取這個音檔格式")
         _, data = wavio.read_wav(tmp)
-    data = prepare_sample(data)
-    fname = _unique_name(src.stem)
+    return add_sound(prepare_sample(data), src.stem, name or default_name(src.stem))
+
+
+def add_sound(data: np.ndarray, stem: str, name: str) -> str:
+    """把處理好的樣本存成匯入音效，回傳音效 ID。"""
+    SOUND_DIR.mkdir(parents=True, exist_ok=True)
+    fname = _unique_name(stem.lstrip("."))
     wavio.write_wav(SOUND_DIR / f"{fname}.wav", sg.SAMPLE_RATE, data)
     sid = f"user:{fname}"
-    set_name(sid, name or default_name(src.stem))
+    set_name(sid, name)
     return sid
 
 

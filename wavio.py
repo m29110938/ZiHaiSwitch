@@ -16,7 +16,10 @@ _PCM, _FLOAT, _EXT = 1, 3, 0xFFFE
 
 def read_wav(path: str | Path) -> tuple[int, np.ndarray]:
     """回傳 (samplerate, float32 陣列)；多聲道為 (n, ch)。"""
-    data = Path(path).read_bytes()
+    return parse_wav(Path(path).read_bytes())
+
+
+def parse_wav(data: bytes) -> tuple[int, np.ndarray]:
     if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
         raise ValueError("不是 WAV 檔")
     pos, fmt, body = 12, None, None
@@ -57,6 +60,10 @@ def read_wav(path: str | Path) -> tuple[int, np.ndarray]:
 
 
 def write_wav(path: str | Path, sr: int, x: np.ndarray, pcm16: bool = False) -> None:
+    Path(path).write_bytes(wav_bytes(sr, x, pcm16))
+
+
+def wav_bytes(sr: int, x: np.ndarray, pcm16: bool = False) -> bytes:
     """預設寫 float32；pcm16=True 寫 16-bit PCM（體積減半，用於保留原始錄音）。"""
     x = np.asarray(x, dtype="<f4")
     ch = 1 if x.ndim == 1 else x.shape[1]
@@ -68,4 +75,4 @@ def write_wav(path: str | Path, sr: int, x: np.ndarray, pcm16: bool = False) -> 
         fmt = struct.pack("<HHIIHH", _FLOAT, ch, sr, sr * ch * 4, ch * 4, 32)
     out = b"RIFF" + struct.pack("<I", 4 + 8 + len(fmt) + 8 + len(raw)) + b"WAVE"
     out += b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(raw)) + raw
-    Path(path).write_bytes(out)
+    return out

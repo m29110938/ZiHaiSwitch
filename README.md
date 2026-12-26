@@ -6,12 +6,14 @@ macOS 狀態列小工具：打字時在耳機裡播放機械鍵盤音效。無�
 - 按下到出聲約 5ms，按下、放開各有一聲
 - 可匯入自己的音效（wav / mp3 / m4a / aiff / flac），每個按鍵都能個別設定
 - 用手機錄一段自己實體鍵盤的打字聲，自動切片成一組音效，帶進無聲鍵盤
-- 閒置 CPU 約 0.1～0.2%，安裝檔約 17MB
+- 音效包：把自己的音效匯出成一個檔案分享，別人匯入就能用
+- 可設定登入時自動啟動（macOS 13 以上）
+- 閒置 CPU 約 0.3%，不影響電腦自動睡眠；安裝檔約 23～27MB
 - 內建檢查更新，新版本經簽章驗證後一鍵安裝
 
 ## 下載安裝
 
-1. 到 [Releases](../../releases) 下載最新的 `ZiHaiSwitch-x.y.z-macos-arm64.zip`（Apple Silicon，M1 以後的 Mac）
+1. 到 [Releases](../../releases) 下載最新版：M1 以後的 Mac 選 `…-macos-arm64.zip`，Intel Mac 選 `…-macos-x86_64.zip`
 2. 解壓縮，把 `ZiHaiSwitch.app` 拖到「應用程式」資料夾
 3. 第一次開啟：因為沒有 Apple 開發者簽章，macOS 會擋下來
    - 在 App 上按右鍵 → 打開 → 打開
@@ -19,7 +21,7 @@ macOS 狀態列小工具：打字時在耳機裡播放機械鍵盤音效。無�
 4. 依提示到「系統設定 → 隱私權與安全性 → 輸入監控」開啟 ZiHaiSwitch，再重新開啟 App
 5. 狀態列出現 8-bit 喇叭圖示就完成了
 
-需求：macOS 12 以上、Apple Silicon。
+需求：macOS 12 以上（Apple 晶片或 Intel）。
 
 ## 隱私與安全
 
@@ -38,6 +40,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python main.py              # 狀態列 App
 .venv/bin/python main.py --selftest   # 不需權限：播放全部音效、印出延遲
+.venv/bin/python -m unittest          # 自動化測試（不需權限、喇叭或網路）
 ```
 
 從終端機執行時，「輸入監控」權限要授予啟動 Python 的那個 App（Terminal、iTerm、VS Code…），授權後完全結束再重開。
@@ -49,7 +52,7 @@ python3 -m venv .venv
 歡迎任何腦洞：新音效、新功能、改介面、修 bug 都可以。
 
 - **回報問題／許願**：開 [Issue](../../issues)，附上 macOS 版本與重現步驟
-- **改程式**：fork → 開分支 → 改完跑 `main.py --selftest` → 發 Pull Request
+- **改程式**：fork → 開分支 → 改完跑 `python -m unittest` 和 `main.py --selftest` → 發 Pull Request
 - **新增內建音效**：只收 CC0 或可商用授權的錄音，用 `tools/slice_recording.py` 切片，並把來源與授權記錄到 [SOUND_SOURCES.md](SOUND_SOURCES.md)
 
 不能違反的規則（PR 一律檢查）：
@@ -77,15 +80,16 @@ MIT 授權允許你改完後自己發佈。為了不和原版的自動更新混�
 ## 發版
 
 1. 改 `version.py` 的 `VERSION`，並在 `CHANGELOG.md` 加上該版本的段落，commit 並 push
-2. 打包、簽章並發佈成 GitHub Release（需要先安裝 [GitHub CLI](https://cli.github.com/) 並 `gh auth login`）：
+2. 第一次先建立打包環境（下載 Apple 晶片與 Intel 兩套 Python 到 `.build-env/`）：`.venv/bin/python tools/build_env.py`
+3. 打包兩種架構、簽章並發佈成 GitHub Release（需要先安裝 [GitHub CLI](https://cli.github.com/) 並 `gh auth login`）：
 
 ```bash
 .venv/bin/python tools/release.py ship
 ```
 
-只想打包不發佈用 `build`；已經打包好要發佈用 `publish`。沒有 gh 的話，也可以手動到 GitHub 新增 Release（tag `v版本號`），上傳 `dist/` 裡的 `.zip` 與 `.zip.sig`（檔名不要改），說明貼 `dist/release-notes.md`。
+只想打包不發佈用 `build`；已經打包好要發佈用 `publish`。沒有 gh 的話，也可以手動到 GitHub 新增 Release（tag `v版本號`），上傳 `dist/` 裡兩種架構的 `.zip` 與 `.zip.sig`（檔名不要改），說明貼 `dist/release-notes.md`。
 
-使用到的技術整理在 [docs/TECH.md](docs/TECH.md)。若有用 Obsidian，可執行 `tools/obsidian_sync.py --dir <vault 資料夾>`，之後每次 `build` 會自動把功能、技術與版本紀錄同步成一篇筆記。
+使用到的技術整理在 [docs/TECH.md](docs/TECH.md)。若有用 Obsidian，可執行 `tools/obsidian_sync.py --dir <vault 資料夾>`，之後每次發佈會自動把功能、技術與版本紀錄同步成一篇筆記。
 
 ## 授權
 

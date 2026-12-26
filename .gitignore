@@ -13,3 +13,6 @@ data/
 # 簽章私鑰、打包產物（保險）
 *.key
 *.spec
+
+# 打包環境（tools/build_env.py 建立）
+.build-env/
